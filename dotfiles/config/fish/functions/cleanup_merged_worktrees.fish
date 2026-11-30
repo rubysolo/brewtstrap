@@ -200,8 +200,17 @@ function cleanup_merged_worktrees --description 'Report local branches/worktrees
             set -l oid $pr_oid[$i]
             if test $kind = merged; and test -n "$oid"; and git cat-file -e "$oid^{commit}" 2>/dev/null
                 if not git merge-base --is-ancestor $b $oid
-                    set -l extra (git rev-list --count $oid..$b)
-                    set note "kept: $extra commit(s) since merge"
+                    # A branch rebased after its PR merged has new SHAs but
+                    # no new work: trust it when every commit already has a
+                    # patch-equivalent in base (every `git cherry` line '-').
+                    set -l cherry
+                    test -n "$cmp"; and set cherry (git cherry $cmp $b 2>/dev/null)
+                    if test (count $cherry) -gt 0; and not string match -rq '^\+' -- $cherry
+                        set label "$label (rebased)"
+                    else
+                        set -l extra (git rev-list --count $oid..$b)
+                        set note "kept: $extra commit(s) since merge"
+                    end
                 end
             end
         end
